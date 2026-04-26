@@ -90,6 +90,16 @@ def mock_redis():
     return redis_mock
 
 
+@pytest.fixture(autouse=True)
+def _use_locmem_cache(settings):
+    """Override cache backend to use local memory for tests (no Redis needed)."""
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+
+
 pytest_plugins = ["pytest_django"]
 
 # Ensure test environment has API keys for SDKs

@@ -30,19 +30,34 @@ class Message:
 
     Attributes:
         role: The message role (system, user, assistant, or tool).
+              Accepts both Role enum and plain string values.
         content: The message content as a string.
         tool_call_id: Optional identifier for tool calls (role must be 'tool').
+        tool_calls: Optional list of tool calls (from LLM response).
         name: Optional name field for tool responses.
     """
 
-    role: Role
+    role: Role | str
     content: str
     tool_call_id: Optional[str] = None
+    tool_calls: Optional[list] = None
     name: Optional[str] = None
+
+    def __post_init__(self):
+        if isinstance(self.role, str) and not isinstance(self.role, Role):
+            try:
+                self.role = Role(self.role)
+            except ValueError:
+                pass
+
+    @property
+    def role_value(self) -> str:
+        """Return the string value of the role, whether it's an Enum or str."""
+        return self.role.value if isinstance(self.role, Role) else self.role
 
     def to_dict(self) -> dict[str, Any]:
         """Convert message to dictionary format for API calls."""
-        result = {"role": self.role.value, "content": self.content}
+        result = {"role": self.role_value, "content": self.content}
         if self.tool_call_id:
             result["tool_call_id"] = self.tool_call_id
         if self.name:

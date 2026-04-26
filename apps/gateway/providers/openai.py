@@ -83,7 +83,7 @@ class OpenAIProvider(AbstractLLMProvider):
         result = []
         for msg in messages:
             openai_msg = {
-                "role": msg.role.value,
+                "role": msg.role_value,
                 "content": msg.content,
             }
             if msg.tool_call_id:

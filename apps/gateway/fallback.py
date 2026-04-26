@@ -151,7 +151,7 @@ class FallbackChain:
         try:
             # Get the first user message as a search query
             for msg in messages:
-                if msg.role.value == "user":
+                if msg.role_value == "user":
                     cached = self.cache.get(msg.content)
                     if cached:
                         return cached
