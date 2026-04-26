@@ -37,7 +37,7 @@ class PromptVersion(models.Model):
     )
     
     # Le numéro de version : 1, 2, 3...
-    version_number = models.PositiveIntegerField()
+    version_number = models.PositiveIntegerField(null=True, blank=True)
     
     # Le texte du prompt avec des variables Jinja2 : {{ user_query }}, {{ context }}
     template_body = models.TextField(
@@ -69,6 +69,17 @@ class PromptVersion(models.Model):
         # On ne peut pas avoir deux fois la même version pour un même template
         unique_together = [("template", "version_number")]
         ordering = ["-version_number"]  # trier par version décroissante
+
+    def save(self, *args, **kwargs):
+        """Auto-generate version_number if not set."""
+        if self.version_number is None:
+            # Get the next version number
+            last_version = PromptVersion.objects.filter(
+                template=self.template
+            ).aggregate(models.Max('version_number'))['version_number__max']
+            self.version_number = (last_version or 0) + 1
+        
+        super().save(*args, **kwargs)
 
     def __str__(self):
         status = "ACTIVE" if self.is_active else "inactive"

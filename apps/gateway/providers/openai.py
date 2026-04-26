@@ -63,8 +63,6 @@ class OpenAIProvider(AbstractLLMProvider):
         try:
             self.client = OpenAI(api_key=api_key)
             self.async_client = AsyncOpenAI(api_key=api_key)
-            # Test the API key by making a minimal call
-            self.client.models.list()
             logger.info("OpenAI provider initialized successfully")
         except openai.AuthenticationError as e:
             logger.error("OpenAI authentication failed: %s", str(e))

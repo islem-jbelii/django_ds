@@ -7,9 +7,9 @@ Environment variables (from .env):
     - ALLOWED_HOSTS: Comma-separated list of allowed hosts
     - DATABASE_URL: Database connection string
     - REDIS_URL: Redis connection string
-    - OPENAI_API_KEY: OpenAI API key
+    - GROQ_API_KEY: Groq API key
     - ANTHROPIC_API_KEY: Anthropic API key
-    - LLM_DEFAULT_MODEL: Default model (default: gpt-4o-mini)
+    - LLM_DEFAULT_MODEL: Default model (default: llama-3.1-70b-versatile)
     - LLM_TIMEOUT: LLM request timeout (default: 30)
     - LLM_MAX_RETRIES: Max retry attempts (default: 3)
     - SEMANTIC_CACHE_ENABLED: Enable semantic caching (default: True)
@@ -209,21 +209,21 @@ SESSION_CACHE_ALIAS = "default"
 # ─────────────────────────────────────────────────────────────────────
 
 # API Keys (from environment)
-OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
+GROQ_API_KEY = env("GROQ_API_KEY", default="")
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
 
 # If running locally without keys, use placeholder values for testing
-if not OPENAI_API_KEY:
-    OPENAI_API_KEY = "sk-placeholder-for-development"
+if not GROQ_API_KEY:
+    GROQ_API_KEY = "gsk-placeholder-for-development"
 if not ANTHROPIC_API_KEY:
     ANTHROPIC_API_KEY = "sk-placeholder-for-development"
 
 # Ensure SDKs can read keys from environment variables
-os.environ.setdefault("OPENAI_API_KEY", OPENAI_API_KEY)
+os.environ.setdefault("GROQ_API_KEY", GROQ_API_KEY)
 os.environ.setdefault("ANTHROPIC_API_KEY", ANTHROPIC_API_KEY)
 
 # LLM Runtime Configuration
-LLM_DEFAULT_MODEL = env("LLM_DEFAULT_MODEL", default="gpt-4o-mini")
+LLM_DEFAULT_MODEL = env("LLM_DEFAULT_MODEL", default="llama-3.1-70b-versatile")
 LLM_TIMEOUT = env.int("LLM_TIMEOUT", default=30)
 LLM_MAX_RETRIES = env.int("LLM_MAX_RETRIES", default=3)
 LLM_MAX_TOKENS = env.int("LLM_MAX_TOKENS", default=2048)

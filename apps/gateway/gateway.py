@@ -10,7 +10,6 @@ from typing import AsyncIterator, Optional
 
 import redis
 from django.conf import settings
-from openai import OpenAI
 
 from apps.gateway.cache import SemanticCache
 from apps.gateway.exceptions import ProviderError
@@ -20,7 +19,7 @@ from apps.gateway.providers.base import (
     LLMResponse,
     Message,
 )
-from apps.gateway.providers.openai import OpenAIProvider
+from apps.gateway.providers.groq import GroqProvider
 from apps.gateway.providers.anthropic import AnthropicProvider
 from apps.gateway.retry import RetryEngine
 
@@ -35,9 +34,9 @@ class LLMGateway:
     It abstracts away provider selection, caching, retries, and fallBack handling.
 
     Configuration (from Django settings):
-        OPENAI_API_KEY: OpenAI API key
+        GROQ_API_KEY: Groq API key
         ANTHROPIC_API_KEY: Anthropic API key
-        LLM_DEFAULT_MODEL: Default model (default: 'gpt-4o-mini')
+        LLM_DEFAULT_MODEL: Default model (default: 'llama-3.1-70b-versatile')
         LLM_TIMEOUT: Request timeout in seconds (default: 30)
         LLM_MAX_RETRIES: Max retry attempts (default: 3)
         SEMANTIC_CACHE_ENABLED: Whether caching is on (default: True)
@@ -52,7 +51,7 @@ class LLMGateway:
 
     def __init__(
         self,
-        openai_api_key: Optional[str] = None,
+        groq_api_key: Optional[str] = None,
         anthropic_api_key: Optional[str] = None,
         redis_client: Optional[redis.Redis] = None,
     ):
@@ -60,7 +59,7 @@ class LLMGateway:
         Initialize the LLM Gateway.
 
         Args:
-            openai_api_key: OpenAI API key. If None, uses OPENAI_API_KEY from settings.
+            groq_api_key: Groq API key. If None, uses GROQ_API_KEY from settings.
             anthropic_api_key: Anthropic API key. If None, uses ANTHROPIC_API_KEY from settings.
             redis_client: Redis client. If None, uses Django's default cache.
 
@@ -70,12 +69,12 @@ class LLMGateway:
         logger.info("Initializing LLM Gateway")
 
         # Get API keys from settings if not provided
-        openai_api_key = openai_api_key or settings.OPENAI_API_KEY
+        groq_api_key = groq_api_key or settings.GROQ_API_KEY
         anthropic_api_key = anthropic_api_key or settings.ANTHROPIC_API_KEY
 
         # Initialize providers
         try:
-            self.primary_provider = OpenAIProvider(api_key=openai_api_key)
+            self.primary_provider = GroqProvider(api_key=groq_api_key)
             self.secondary_provider = AnthropicProvider(api_key=anthropic_api_key)
             logger.info("LLM providers initialized successfully")
         except ProviderError as e:
