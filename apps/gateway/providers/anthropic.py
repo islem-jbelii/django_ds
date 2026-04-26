@@ -80,7 +80,7 @@ class AnthropicProvider(AbstractLLMProvider):
         if not messages:
             return "", []
 
-        if messages[0].role == Role.SYSTEM:
+        if messages[0].role_value == "system":
             return messages[0].content, messages[1:]
 
         return "", messages
@@ -100,11 +100,11 @@ class AnthropicProvider(AbstractLLMProvider):
         result = []
         for msg in messages:
             # Skip system messages (handled separately)
-            if msg.role == Role.SYSTEM:
+            if msg.role_value == "system":
                 continue
 
             anthropic_msg = {
-                "role": msg.role.value,
+                "role": msg.role_value,
                 "content": msg.content,
             }
             

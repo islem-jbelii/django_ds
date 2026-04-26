@@ -2,21 +2,22 @@
 REST API views for QueryForge.
 
 Defines endpoints for querying the LLM system.
+Uses the full WorkflowRunner pipeline:
+  Request -> Guardrails (input) -> Prompts -> Budget -> Gateway (LLM) ->
+  Guardrails (output) -> Instrumentation -> Response
 """
 
 import logging
 import uuid
-from typing import Optional
 
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.api.serializers import QueryRequestSerializer, QueryResponseSerializer
 from apps.api.throttling import AuthenticatedUserRateThrottle, AnonymousUserRateThrottle
-from apps.gateway import LLMGateway, Message, Role, LLMConfig
+from apps.orchestration.runner import WorkflowRunner
 
 logger = logging.getLogger(__name__)
 
@@ -25,52 +26,43 @@ class QueryView(APIView):
     """
     Main query endpoint: POST /api/v1/query/
 
-    Accepts a natural language question and returns an LLM-generated answer.
+    Accepts a natural language question, runs it through the full
+    orchestration pipeline (guardrails -> prompts -> LLM gateway ->
+    output validation -> instrumentation), and returns a structured answer.
 
     Request:
         POST /api/v1/query/
         {
-            "query": "What is 2+2?",
-            "session_id": "uuid (optional)"
+            "query": "What is Django?",
+            "session_id": "uuid (optional)",
+            "workflow": "default|safe|math (optional)"
         }
 
     Response (200 OK):
         {
-            "answer": "2+2 equals 4",
-            "session_id": "uuid",
+            "answer": "Django is a web framework...",
             "request_id": "uuid",
+            "session_id": "uuid",
             "fallback_used": false,
             "truncation_applied": false,
+            "tool_calls_made": ["calculator"],
             "cost_usd": 0.000195,
             "latency_ms": 1200,
-            "confidence": 0.99
+            "confidence": 0.95,
+            "provider_used": "openai"
         }
 
     Error responses:
-        - 400: Invalid request format
+        - 400: Invalid request format or blocked by guardrails
         - 401: Missing or invalid authentication
         - 429: Rate limit exceeded
         - 500: Server error
-
-    Access:
-        - Requires JWT authentication token
-        - Subject to per-user rate limiting (60 requests/hour)
     """
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [AuthenticatedUserRateThrottle, AnonymousUserRateThrottle]
 
     def post(self, request):
-        """
-        Handle a query request.
-
-        Args:
-            request: HTTP request with user query in body.
-
-        Returns:
-            Response with LLM answer or error details.
-        """
-        # Validate request
         serializer = QueryRequestSerializer(data=request.data)
         if not serializer.is_valid():
             logger.warning(
@@ -82,56 +74,47 @@ class QueryView(APIView):
 
         query = serializer.validated_data["query"]
         session_id = serializer.validated_data.get("session_id") or uuid.uuid4()
-        request_id = uuid.uuid4()
+        workflow_name = serializer.validated_data.get("workflow", "default")
 
         logger.info(
-            "Query from user %s (session %s, request %s): %s",
+            "Query from user %s (session %s, workflow %s): %s",
             request.user.username,
             session_id,
-            request_id,
-            query[:100],  # Log first 100 chars
+            workflow_name,
+            query[:100],
         )
 
         try:
-            # Initialize gateway
-            gateway = LLMGateway()
+            runner = WorkflowRunner(workflow_name=workflow_name)
+            result = runner.run(query=query, user=request.user)
 
-            # Prepare LLM input
-            messages = [
-                Message(role=Role.SYSTEM, content="You are a helpful assistant."),
-                Message(role=Role.USER, content=query),
-            ]
+            if result.blocked:
+                return Response(
+                    {
+                        "error": "Request blocked by guardrails",
+                        "reason": result.block_reason,
+                        "request_id": str(result.request_id),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-            # Get LLM config from settings with defaults
-            from django.conf import settings
-            model = getattr(settings, "LLM_DEFAULT_MODEL", "gpt-4o-mini")
-            timeout = getattr(settings, "LLM_TIMEOUT", 30)
-            config = LLMConfig(model=model, timeout_seconds=timeout, stream=False)
-
-            # Call LLM (temporarily bypassing WorkflowRunner)
-            response = gateway.complete(messages, config, query_text=query)
-
-            # Calculate metrics
-            cost_usd = response.usage.cost_usd("openai", model)
-            fallback_used = response.provider != "openai"
-
-            # Format response
             response_data = {
-                "answer": response.content,
+                "answer": result.answer,
+                "request_id": str(result.request_id),
                 "session_id": str(session_id),
-                "request_id": str(request_id),
-                "fallback_used": fallback_used,
-                "truncation_applied": False,  # TODO: from WorkflowRunner
-                "cost_usd": cost_usd,
-                "latency_ms": 0,  # TODO: measure elapsed time
-                "confidence": 1.0,  # TODO: from guardrails
+                "fallback_used": result.fallback_used,
+                "truncation_applied": result.truncation_applied,
+                "tool_calls_made": result.tool_calls_made,
+                "cost_usd": float(result.cost_usd),
+                "latency_ms": result.latency_ms,
+                "confidence": result.confidence,
+                "provider_used": result.provider_used,
             }
 
-            # Validate response format
             response_serializer = QueryResponseSerializer(data=response_data)
             if not response_serializer.is_valid():
                 logger.error(
-                    "Invalid response format from gateway: %s", response_serializer.errors
+                    "Invalid response format: %s", response_serializer.errors
                 )
                 return Response(
                     {"error": "Internal server error"},
@@ -139,9 +122,10 @@ class QueryView(APIView):
                 )
 
             logger.info(
-                "Query processed successfully (request %s, cost: $%.6f)",
-                request_id,
-                cost_usd,
+                "Query processed (request %s, cost: $%.6f, latency: %dms)",
+                result.request_id,
+                float(result.cost_usd),
+                result.latency_ms,
             )
 
             return Response(response_serializer.validated_data, status=status.HTTP_200_OK)

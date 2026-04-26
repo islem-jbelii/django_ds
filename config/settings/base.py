@@ -54,8 +54,12 @@ INSTALLED_APPS = [
     "channels",
     "django_redis",
     # QueryForge apps
-    "apps.api",
+    "apps.instrumentation",
+    "apps.guardrails",
+    "apps.prompts",
     "apps.gateway",
+    "apps.orchestration",
+    "apps.api",
 ]
 
 MIDDLEWARE = [
@@ -177,6 +181,9 @@ CHANNEL_LAYERS = {
         "BACKEND": "channels.layers.InMemoryChannelLayer",
     },
 }
+
+# Redis URL (used by PromptRegistry, SemanticCache, etc.)
+REDIS_URL = env("REDIS_URL", default="redis://127.0.0.1:6379/0")
 
 # ─────────────────────────────────────────────────────────────────────
 # Caching (Redis)

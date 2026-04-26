@@ -115,6 +115,7 @@ class LLMGateway:
         messages: list[Message],
         config: Optional[LLMConfig] = None,
         query_text: Optional[str] = None,
+        query: Optional[str] = None,
     ) -> LLMResponse:
         """
         Generate an LLM response (non-streaming).
@@ -137,6 +138,9 @@ class LLMGateway:
             - "cache": Cached response
             - "degraded": Fallback degraded response
         """
+        # Support both `query_text` and `query` parameter names
+        query_text = query_text or query
+
         if config is None:
             model = getattr(settings, "LLM_DEFAULT_MODEL", "gpt-4o-mini")
             timeout = getattr(settings, "LLM_TIMEOUT", 30)
