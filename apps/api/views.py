@@ -137,8 +137,17 @@ class QueryView(APIView):
                 str(e),
                 exc_info=True,
             )
+            error_msg = str(e).lower()
+            if "api key" in error_msg or "authentication" in error_msg or "401" in error_msg:
+                return Response(
+                    {
+                        "error": "LLM provider authentication failed",
+                        "detail": "Invalid or missing API key. Check OPENAI_API_KEY and ANTHROPIC_API_KEY in your .env file.",
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
             return Response(
-                {"error": "Internal server error"},
+                {"error": "Internal server error", "detail": str(e)},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
